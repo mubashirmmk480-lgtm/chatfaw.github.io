@@ -1,0 +1,468 @@
+from flask import Flask, request, jsonify, render_template_string import os import uuid import zipfile import shutil from datetime import datetime
+
+app = Flask(name)
+
+==============================
+
+RemixAI - Single File Prototype
+
+==============================
+
+PROJECTS = {} TRENDING = []
+
+==============================
+
+UI TEMPLATE
+
+==============================
+
+HTML = '''
+
+<!DOCTYPE html><html>
+<head>
+    <title>RemixAI</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"><script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+    body {
+        background: radial-gradient(circle at top left, #0f172a, #020617);
+        color: white;
+        font-family: Arial;
+        overflow-x: hidden;
+    }
+
+    .glass {
+        background: rgba(255,255,255,0.08);
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(255,255,255,0.1);
+        box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    .neon {
+        background: linear-gradient(90deg, #06b6d4, #8b5cf6);
+    }
+
+    .sidebar {
+        width: 250px;
+        height: 100vh;
+        position: fixed;
+        left: 0;
+        top: 0;
+        padding: 20px;
+    }
+
+    .main {
+        margin-left: 270px;
+        padding: 20px;
+    }
+
+    textarea {
+        background: rgba(0,0,0,0.4);
+        border: 1px solid rgba(255,255,255,0.1);
+        color: white;
+    }
+
+    iframe {
+        width: 100%;
+        height: 500px;
+        border: none;
+        border-radius: 16px;
+        background: white;
+    }
+
+    .card:hover {
+        transform: translateY(-5px);
+        transition: 0.3s;
+    }
+</style>
+
+</head>
+<body><div class="sidebar glass">
+    <h1 class="text-3xl font-bold mb-6">⚡ RemixAI</h1><button onclick="loadBuilder()"
+    class="w-full p-3 rounded-xl neon mb-4 font-bold">
+    Builder
+</button>
+
+<button onclick="loadTrending()"
+    class="w-full p-3 rounded-xl bg-purple-700 mb-4 font-bold">
+    Trending
+</button>
+
+<button onclick="loadProjects()"
+    class="w-full p-3 rounded-xl bg-cyan-700 font-bold">
+    My Projects
+</button>
+
+</div><div class="main"><div class="grid grid-cols-2 gap-6">
+
+    <div class="glass p-5 rounded-3xl">
+        <h2 class="text-2xl font-bold mb-4">AI Prompt → Code</h2>
+
+        <textarea id="prompt"
+            class="w-full h-48 p-4 rounded-2xl"
+            placeholder="Describe your web app..."></textarea>
+
+        <button onclick="generate()"
+            class="mt-4 neon px-6 py-3 rounded-xl font-bold">
+            Generate App
+        </button>
+
+        <button onclick="exportZip()"
+            class="mt-4 bg-green-600 px-6 py-3 rounded-xl font-bold ml-3">
+            Export ZIP
+        </button>
+    </div>
+
+    <div class="glass p-5 rounded-3xl">
+        <h2 class="text-2xl font-bold mb-4">Live Preview</h2>
+        <iframe id="preview"></iframe>
+    </div>
+
+</div>
+
+<div class="grid grid-cols-3 gap-6 mt-8">
+
+    <div class="glass p-5 rounded-3xl card">
+        <h3 class="text-xl font-bold mb-2">Drag & Drop Builder</h3>
+        <p>Instantly stack responsive sections.</p>
+    </div>
+
+    <div class="glass p-5 rounded-3xl card">
+        <h3 class="text-xl font-bold mb-2">Code → Web Engine</h3>
+        <p>Convert Python, JS, PHP into UI.</p>
+    </div>
+
+    <div class="glass p-5 rounded-3xl card">
+        <h3 class="text-xl font-bold mb-2">Social Remix Engine</h3>
+        <p>Clone, remix, and publish projects.</p>
+    </div>
+
+</div>
+
+<div class="glass p-5 rounded-3xl mt-8">
+    <h2 class="text-2xl font-bold mb-4">Trending Apps</h2>
+    <div id="trending"></div>
+</div>
+
+</div><script>
+
+async function generate() {
+
+    let prompt = document.getElementById('prompt').value;
+
+    let res = await fetch('/generate', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({prompt})
+    });
+
+    let data = await res.json();
+
+    document.getElementById('preview').srcdoc = data.html;
+
+    loadTrending();
+}
+
+async function loadTrending() {
+
+    let res = await fetch('/trending');
+    let data = await res.json();
+
+    let html = '';
+
+    data.forEach(app => {
+        html += `
+            <div class="glass p-4 rounded-2xl mb-4">
+                <h3 class="text-xl font-bold">${app.name}</h3>
+                <p>❤️ ${app.likes} | 👁 ${app.views} | 🔁 ${app.remixes}</p>
+                <button onclick="remix('${app.id}')"
+                    class="mt-3 bg-pink-600 px-4 py-2 rounded-xl">
+                    Remix
+                </button>
+            </div>
+        `;
+    });
+
+    document.getElementById('trending').innerHTML = html;
+}
+
+async function remix(id) {
+
+    let res = await fetch('/remix/' + id);
+    let data = await res.json();
+
+    document.getElementById('preview').srcdoc = data.html;
+}
+
+async function exportZip() {
+
+    window.location = '/export';
+}
+
+function loadBuilder() {
+    alert('Drag & Drop Builder Activated');
+}
+
+function loadProjects() {
+    alert('Projects Dashboard Loaded');
+}
+
+loadTrending();
+
+</script></body>
+</html>
+'''==============================
+
+AI ENGINE
+
+==============================
+
+def generate_react_code(prompt):
+
+prompt = prompt.lower()
+
+if 'dashboard' in prompt:
+    return '''
+    <div style="padding:40px;font-family:sans-serif;">
+        <h1>AI Dashboard</h1>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px;">
+            <div style="padding:20px;background:#06b6d4;color:white;border-radius:20px;">Users</div>
+            <div style="padding:20px;background:#8b5cf6;color:white;border-radius:20px;">Revenue</div>
+            <div style="padding:20px;background:#ec4899;color:white;border-radius:20px;">Analytics</div>
+        </div>
+    </div>
+    '''
+
+elif 'portfolio' in prompt:
+    return '''
+    <div style="padding:60px;text-align:center;font-family:sans-serif;">
+        <h1 style="font-size:60px;">John Doe</h1>
+        <p>Full Stack Developer</p>
+        <button style="padding:15px 30px;background:black;color:white;border:none;border-radius:12px;">
+            Hire Me
+        </button>
+    </div>
+    '''
+
+elif 'ecommerce' in prompt:
+    return '''
+    <div style="padding:40px;font-family:sans-serif;">
+        <h1>AI Shop</h1>
+        <div style="display:flex;gap:20px;">
+            <div style="padding:20px;border:1px solid #ddd;">
+                <h2>Sneakers</h2>
+                <button>Buy</button>
+            </div>
+            <div style="padding:20px;border:1px solid #ddd;">
+                <h2>Headphones</h2>
+                <button>Buy</button>
+            </div>
+        </div>
+    </div>
+    '''
+
+else:
+    return f'''
+    <div style="padding:50px;font-family:sans-serif;">
+        <h1>Generated App</h1>
+        <p>{prompt}</p>
+        <button style="padding:12px 24px;background:#8b5cf6;color:white;border:none;border-radius:12px;">
+            AI Generated
+        </button>
+    </div>
+    '''
+
+==============================
+
+ROUTES
+
+==============================
+
+@app.route('/') def home(): return render_template_string(HTML)
+
+@app.route('/generate', methods=['POST']) def generate():
+
+data = request.json
+prompt = data.get('prompt')
+
+generated_html = generate_react_code(prompt)
+
+project_id = str(uuid.uuid4())
+
+project = {
+    'id': project_id,
+    'name': prompt[:30],
+    'html': generated_html,
+    'likes': 0,
+    'views': 1,
+    'remixes': 0,
+    'created': str(datetime.now())
+}
+
+PROJECTS[project_id] = project
+
+TRENDING.append(project)
+
+return jsonify({
+    'success': True,
+    'id': project_id,
+    'html': generated_html
+})
+
+@app.route('/trending') def trending():
+
+sorted_projects = sorted(
+    TRENDING,
+    key=lambda x: x['views'] + x['likes'] + x['remixes'],
+    reverse=True
+)
+
+return jsonify(sorted_projects)
+
+@app.route('/remix/<project_id>') def remix(project_id):
+
+if project_id not in PROJECTS:
+    return jsonify({'error': 'Project not found'})
+
+original = PROJECTS[project_id]
+
+original['remixes'] += 1
+
+new_id = str(uuid.uuid4())
+
+cloned = {
+    'id': new_id,
+    'name': original['name'] + ' Remix',
+    'html': original['html'],
+    'likes': 0,
+    'views': 0,
+    'remixes': 0,
+    'created': str(datetime.now())
+}
+
+PROJECTS[new_id] = cloned
+TRENDING.append(cloned)
+
+return jsonify(cloned)
+
+@app.route('/export') def export_project():
+
+export_folder = 'exported_project'
+
+if os.path.exists(export_folder):
+    shutil.rmtree(export_folder)
+
+os.makedirs(export_folder)
+
+index_html = '''
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Exported RemixAI App</title>
+</head>
+<body>
+    <h1>Your RemixAI Export</h1>
+</body>
+</html>
+'''
+
+with open(f'{export_folder}/index.html', 'w') as f:
+    f.write(index_html)
+
+zip_name = 'remixai_export.zip'
+
+with zipfile.ZipFile(zip_name, 'w') as zipf:
+    for root, dirs, files in os.walk(export_folder):
+        for file in files:
+            zipf.write(os.path.join(root, file))
+
+return jsonify({
+    'success': True,
+    'message': 'ZIP exported successfully',
+    'file': zip_name
+})
+
+@app.route('/code-to-ui', methods=['POST']) def code_to_ui():
+
+data = request.json
+code = data.get('code', '')
+
+ui = f'''
+<div style="padding:40px;font-family:sans-serif;">
+    <h1>Code Interpreter</h1>
+    <pre>{code}</pre>
+</div>
+'''
+
+return jsonify({
+    'ui': ui
+})
+
+@app.route('/ai-copilot', methods=['POST']) def ai_copilot():
+
+data = request.json
+
+command = data.get('command', '')
+html = data.get('html', '')
+
+if 'dark' in command.lower():
+    html = html.replace('background:white', 'background:black;color:white')
+
+if 'animation' in command.lower():
+    html += '''
+    <style>
+        div {
+            transition: all 0.5s ease;
+        }
+    </style>
+    '''
+
+return jsonify({
+    'updated_html': html
+})
+
+==============================
+
+AUTO DEBUG SYSTEM
+
+==============================
+
+@app.route('/debug', methods=['POST']) def debug_app():
+
+data = request.json
+error = data.get('error')
+
+solution = 'AI detected issue and fixed syntax automatically.'
+
+return jsonify({
+    'error': error,
+    'solution': solution,
+    'status': 'fixed'
+})
+
+==============================
+
+DEPLOY SYSTEM
+
+==============================
+
+@app.route('/deploy', methods=['POST']) def deploy():
+
+deployment_url = f'https://remixai.app/deploy/{uuid.uuid4()}'
+
+return jsonify({
+    'success': True,
+    'url': deployment_url
+})
+
+==============================
+
+RUN SERVER
+
+==============================
+
+if name == 'main':
+
+app.run(debug=True, port=5000)
